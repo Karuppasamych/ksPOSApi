@@ -80,11 +80,14 @@ export class OrdersService {
       for (const item of dto.items) {
         const product = productMap.get(item.productId)!;
         if (product.trackInventory) {
-          await tx.inventory.upsert({
-            where: { productId_branchId_batchNumber: { productId: item.productId, branchId: dto.branchId, batchNumber: null } },
-            create: { productId: item.productId, branchId: dto.branchId, quantity: -item.quantity },
-            update: { quantity: { decrement: item.quantity } },
+          const existing = await tx.inventory.findFirst({
+            where: { productId: item.productId, branchId: dto.branchId, batchNumber: null },
           });
+          if (existing) {
+            await tx.inventory.update({ where: { id: existing.id }, data: { quantity: { decrement: item.quantity } } });
+          } else {
+            await tx.inventory.create({ data: { productId: item.productId, branchId: dto.branchId, quantity: -item.quantity } });
+          }
         }
       }
 
@@ -110,11 +113,14 @@ export class OrdersService {
       for (const item of order.items) {
         const product = await tx.product.findUnique({ where: { id: item.productId } });
         if (product?.trackInventory) {
-          await tx.inventory.upsert({
-            where: { productId_branchId_batchNumber: { productId: item.productId, branchId: order.branchId, batchNumber: null } },
-            create: { productId: item.productId, branchId: order.branchId, quantity: Number(item.quantity) },
-            update: { quantity: { increment: Number(item.quantity) } },
+          const existing = await tx.inventory.findFirst({
+            where: { productId: item.productId, branchId: order.branchId, batchNumber: null },
           });
+          if (existing) {
+            await tx.inventory.update({ where: { id: existing.id }, data: { quantity: { increment: Number(item.quantity) } } });
+          } else {
+            await tx.inventory.create({ data: { productId: item.productId, branchId: order.branchId, quantity: Number(item.quantity) } });
+          }
         }
       }
 

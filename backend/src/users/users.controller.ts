@@ -38,14 +38,29 @@ export class UsersController {
   async create(@CurrentUser() user: any, @Body() dto: CreateUserDto) {
     const passwordHash = await bcrypt.hash(dto.password, 12);
     return this.prisma.user.create({
-      data: { ...dto, passwordHash, tenantId: user.tenantId, password: undefined },
+      data: {
+        name: dto.name,
+        email: dto.email,
+        phone: dto.phone,
+        role: dto.role as any,
+        branchId: dto.branchId,
+        passwordHash,
+        tenantId: user.tenantId,
+      },
       select: { id: true, name: true, email: true, role: true },
     });
   }
 
   @Put(':id')
   update(@CurrentUser() user: any, @Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return this.prisma.user.update({ where: { id, tenantId: user.tenantId }, data: dto,
+    return this.prisma.user.update({
+      where: { id, tenantId: user.tenantId },
+      data: {
+        name: dto.name,
+        phone: dto.phone,
+        role: dto.role as any,
+        branchId: dto.branchId,
+      },
       select: { id: true, name: true, email: true, role: true },
     });
   }

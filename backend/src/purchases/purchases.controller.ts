@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { CurrentUser } from '../auth/tenant.decorator.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -42,17 +42,32 @@ export class PurchasesController {
         data: {
           tenantId: user.tenantId, branchId: dto.branchId, supplierId: dto.supplierId,
           invoiceNumber: dto.invoiceNumber, total, status: 'RECEIVED', receivedAt: new Date(),
-          items: { create: dto.items.map(i => ({ ...i, total: i.quantity * i.unitCost, expiryDate: i.expiryDate ? new Date(i.expiryDate) : undefined })) },
+          items: {
+            create: dto.items.map(i => ({
+              productId: i.productId, quantity: i.quantity, unitCost: i.unitCost,
+              total: i.quantity * i.unitCost, batchNumber: i.batchNumber,
+              expiryDate: i.expiryDate ? new Date(i.expiryDate) : undefined,
+            })),
+          },
         },
         include: { items: true },
       });
       // Update inventory for each item
       for (const item of dto.items) {
-        await tx.inventory.upsert({
-          where: { productId_branchId_batchNumber: { productId: item.productId, branchId: dto.branchId, batchNumber: item.batchNumber ?? null } },
-          create: { productId: item.productId, branchId: dto.branchId, quantity: item.quantity, batchNumber: item.batchNumber, expiryDate: item.expiryDate ? new Date(item.expiryDate) : undefined },
-          update: { quantity: { increment: item.quantity } },
+        const existing = await tx.inventory.findFirst({
+          where: { productId: item.productId, branchId: dto.branchId, batchNumber: item.batchNumber ?? null },
         });
+        if (existing) {
+          await tx.inventory.update({ where: { id: existing.id }, data: { quantity: { increment: item.quantity } } });
+        } else {
+          await tx.inventory.create({
+            data: {
+              productId: item.productId, branchId: dto.branchId, quantity: item.quantity,
+              batchNumber: item.batchNumber,
+              expiryDate: item.expiryDate ? new Date(item.expiryDate) : undefined,
+            },
+          });
+        }
       }
       return purchase;
     });
